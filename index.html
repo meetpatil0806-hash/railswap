@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RailSwap — Berth Swap</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .outcome-banner {
+      padding: 14px 18px;
+      border-radius: 12px;
+      font-weight: 600;
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .outcome-accepted {
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1.5px solid #10b981;
+    }
+    .outcome-rejected {
+      background: #fef2f2;
+      color: #991b1b;
+      border: 1.5px solid #ef4444;
+    }
+    .outcome-dismiss {
+      background: transparent;
+      border: 1px solid currentColor;
+      color: inherit;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .verified-pnr-pill {
+      display: inline-block;
+      background: #ecfdf5;
+      color: #047857;
+      border: 1px solid #6ee7b7;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>RailSwap</h1>
+      <p class="subtitle">Authenticated peer-to-peer train berth swapping</p>
+    </div>
+    <div class="header-actions">
+      <span id="currentUserBadge" class="user-pill">Sign in required</span>
+      <button id="logoutBtn" class="btn btn-ghost" type="button" style="display:none;">Log Out</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- STEP 1: REGISTER / LOGIN WITH EMAIL OR PHONE OTP -->
+    <section id="authCard" class="card highlight-card">
+      <h2>1. Sign In or Register</h2>
+      <p class="helper-text">New users register first; returning users sign in via Email or Phone number.</p>
+
+      <div class="auth-tabs" style="margin-bottom: 14px;">
+        <button id="modeLoginBtn" class="btn btn-primary" type="button">Existing User (Log In)</button>
+        <button id="modeRegisterBtn" class="btn btn-secondary" type="button">New User (Register)</button>
+      </div>
+
+      <div class="auth-tabs">
+        <button id="channelEmailBtn" class="btn btn-primary" type="button">Email</button>
+        <button id="channelPhoneBtn" class="btn btn-secondary" type="button">Phone Number (OTP)</button>
+      </div>
+
+      <!-- Email Form -->
+      <form id="emailAuthForm" class="grid-form" style="margin-top: 14px;">
+        <label id="regNameWrap" style="display:none;">
+          Full Name
+          <input type="text" id="regName" placeholder="e.g., Arjun Nair" />
+        </label>
+
+        <label>
+          Email Address
+          <input type="email" id="authEmail" placeholder="you@example.com" required />
+        </label>
+
+        <label>
+          Password (min 6 characters)
+          <input type="password" id="authPassword" placeholder="••••••••" minlength="6" required />
+        </label>
+
+        <div class="full-width actions">
+          <button id="emailSubmitBtn" type="submit" class="btn btn-primary">Log In with Email</button>
+        </div>
+      </form>
+
+      <!-- Phone OTP Form -->
+      <form id="phoneAuthForm" class="grid-form" style="display:none; margin-top: 14px;">
+        <label id="phoneRegNameWrap" style="display:none;">
+          Full Name
+          <input type="text" id="phoneRegName" placeholder="e.g., Arjun Nair" />
+        </label>
+
+        <label>
+          Phone Number (with country code, e.g., +919876543210)
+          <input type="tel" id="authPhone" placeholder="+919876543210" required />
+        </label>
+
+        <div class="full-width">
+          <div id="recaptcha-container"></div>
+        </div>
+
+        <div class="full-width actions">
+          <button id="sendOtpBtn" type="submit" class="btn btn-primary">Send OTP</button>
+        </div>
+
+        <div id="otpVerifyBox" class="full-width grid-form" style="display:none; margin-top: 6px;">
+          <label>
+            Enter 6-Digit OTP
+            <input type="text" id="otpCodeInput" placeholder="123456" maxlength="6" pattern="[0-9]{6}" />
+          </label>
+          <div class="actions" style="align-items: flex-end;">
+            <button id="verifyOtpBtn" type="button" class="btn btn-accept">Verify OTP &amp; Continue</button>
+          </div>
+        </div>
+      </form>
+
+      <p id="authStatusMsg" class="helper-text" style="margin-top: 12px;"></p>
+    </section>
+
+    <!-- STEP 2: STRICT PNR GATE (UNLOCKS AFTER LOGIN) -->
+    <section id="pnrGateCard" class="card highlight-card" style="display:none;">
+      <h2>2. Enter Valid 10-Digit PNR</h2>
+      <p class="helper-text">Invalid or duplicate PNRs are blocked with a popup. Enter a valid 10-digit PNR to unlock train and seat details.</p>
+
+      <form id="pnrGateForm" class="grid-form" novalidate>
+        <label class="full-width">
+          10-Digit PNR Number
+          <input type="text" id="gatePnrInput" placeholder="e.g., 4521897630" maxlength="10" inputmode="numeric" required />
+        </label>
+
+        <div class="full-width actions">
+          <button type="submit" class="btn btn-primary">Validate PNR &amp; Continue</button>
+        </div>
+      </form>
+      <p id="pnrGateMsg" class="helper-text" style="margin-top: 10px;"></p>
+    </section>
+
+    <!-- STEPS 3–8: WORKSPACE (UNLOCKS AFTER VALID PNR) -->
+    <div id="swapWorkspace" class="stack" style="display:none; gap: 20px;">
+      <!-- Green / Red Swap Decision Banners -->
+      <div id="swapNotifications" class="stack"></div>
+
+      <!-- ACTIVE SEAT LISTING (shown when user has an OPEN listing) -->
+      <section id="myActiveListingCard" class="card" style="display:none;">
+        <div class="section-head">
+          <div>
+            <h2>Your Open Seat Listing</h2>
+            <p class="helper-text">You can cancel this listing anytime before a swap is confirmed.</p>
+          </div>
+          <button id="cancelMyListingBtn" class="btn btn-decline" type="button">Cancel Listing</button>
+        </div>
+        <div id="myActiveListingSummary" class="item-box"></div>
+      </section>
+
+      <!-- STEP 3: Train Number & Berth Details -->
+      <section class="card">
+        <div class="section-head">
+          <div>
+            <h2>3. Enter Train Number &amp; Seat Details</h2>
+            <p class="helper-text">Provide your train number, coach, berth, and desired swap berth.</p>
+          </div>
+          <button id="changePnrBtn" class="btn btn-ghost" type="button">Change PNR</button>
+        </div>
+
+        <span id="activePnrBadge" class="verified-pnr-pill">PNR Verified</span>
+
+        <form id="listingForm" class="grid-form">
+          <label>
+            Train Number
+            <input type="text" id="trainNumber" placeholder="e.g., 12627" maxlength="6" pattern="[0-9]{4,6}" required />
+          </label>
+
+          <label>
+            Journey Date
+            <input type="date" id="journeyDate" required />
+          </label>
+
+          <label>
+            Coach (e.g., S4, B2)
+            <input type="text" id="coachCode" placeholder="e.g., S4" maxlength="5" required />
+          </label>
+
+          <label>
+            Your Berth Number
+            <input type="number" id="berthNumber" placeholder="e.g., 45" min="1" max="120" required />
+          </label>
+
+          <label>
+            Your Current Berth Type
+            <select id="currentBerthType" required>
+              <option value="Upper">Upper (UB)</option>
+              <option value="Middle">Middle (MB)</option>
+              <option value="Lower">Lower (LB)</option>
+              <option value="Side Upper">Side Upper (SU)</option>
+              <option value="Side Lower">Side Lower (SL)</option>
+            </select>
+          </label>
+
+          <label>
+            Desired Berth Type
+            <select id="desiredBerthType" required>
+              <option value="Lower">Lower (LB)</option>
+              <option value="Side Lower">Side Lower (SL)</option>
+              <option value="Middle">Middle (MB)</option>
+              <option value="Upper">Upper (UB)</option>
+              <option value="Any">Any Berth</option>
+            </select>
+          </label>
+
+          <label class="full-width">
+            Note (Optional)
+            <input type="text" id="passengerNote" placeholder="e.g., Traveling with elderly parent" />
+          </label>
+
+          <div class="full-width actions">
+            <button type="submit" class="btn btn-primary">Publish Seat &amp; Find Matches</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- STEPS 4–5: Available Passengers on Same Train -->
+      <section class="card">
+        <div class="section-head">
+          <div>
+            <h2>4 &amp; 5. Passengers Willing to Swap on Your Train</h2>
+            <p class="helper-text">Select a passenger on your train to send a swap request with your name and berth details.</p>
+          </div>
+          <div class="filters">
+            <input type="text" id="filterTrain" placeholder="Train # (e.g., 12627)" />
+            <label class="inline-check">
+              <input type="checkbox" id="mutualOnlyCheck" />
+              Mutual match only
+            </label>
+            <button id="resetFilterBtn" class="btn btn-secondary" type="button">Reset</button>
+          </div>
+        </div>
+        <div id="matchesList" class="stack"></div>
+      </section>
+
+      <!-- STEPS 6–8: Incoming Swap Requests (Accept / Reject) & Sent Status -->
+      <section class="card">
+        <h2>6, 7 &amp; 8. Swap Requests &amp; Decisions</h2>
+        <p class="helper-text">Incoming requests show who wants to swap and their seat. Accept or Reject to notify them immediately.</p>
+        <div id="requestsList" class="stack"></div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
